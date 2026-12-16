@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プロフィールの登録｜スポサー</title>
+<!--
+  スポサー予約のプロフィール登録フォーム（LIFF）。
+  公開リポジトリ NPOsuposar/suposar-line-images の liff/ に置き、GitHub Pages で公開する。
+  元のファイルは非公開リポジトリ suposar-line-booking の liff/profile.html。直すときはそちらを直してコピーする。
+  このページには秘密の値を書かない（LIFF ID とウェブアプリのURLは公開されてもよい値）。
+  誰の答えかは、LIFF の IDトークンを GAS 側で LINE に確かめて決める。
+-->
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js" charset="utf-8"></script>
+<style>
+  :root { --accent: #06C755; --text: #222; --sub: #777; --line: #e5e5e5; --error: #d93025; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+         color: var(--text); background: #f7f7f7; font-size: 16px; line-height: 1.5; }
+  main { max-width: 480px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 20px; margin: 4px 0 4px; }
+  .lead { color: var(--sub); font-size: 14px; margin: 0 0 16px; white-space: pre-line; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  label.q { display: block; font-weight: bold; margin-bottom: 8px; }
+  .why { font-weight: normal; color: var(--sub); font-size: 13px; }
+  input[type=text], select { width: 100%; font-size: 16px; padding: 12px; border: 1px solid #ccc; border-radius: 8px; background: #fff; }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .choices input { position: absolute; opacity: 0; pointer-events: none; }
+  .choices label { padding: 10px 14px; border: 1px solid #ccc; border-radius: 999px; cursor: pointer; font-size: 15px; }
+  .choices input:checked + label { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .choices input:focus-visible + label { outline: 2px solid #1E6FD9; outline-offset: 2px; }
+  button { width: 100%; font-size: 17px; font-weight: bold; padding: 14px; border: 0; border-radius: 10px;
+           background: var(--accent); color: #fff; margin-top: 8px; }
+  button:disabled { opacity: .5; }
+  .error { color: var(--error); font-size: 14px; min-height: 1.5em; margin-top: 8px; }
+  .note { color: var(--sub); font-size: 12px; margin-top: 16px; }
+  .center { text-align: center; padding: 48px 0; color: var(--sub); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="loading" class="center">読み込み中…</div>
+
+  <form id="form" hidden novalidate>
+    <h1>プロフィールの登録</h1>
+    <p class="lead" id="lead">予約の前に、かんたんな質問にお答えください（1分ほど）。</p>
+
+    <div class="card">
+      <label class="q" for="nickname">ニックネーム <span class="why">当日の受付や、チーム表での呼び名に使います</span></label>
+      <input type="text" id="nickname" maxlength="20" autocomplete="nickname" placeholder="例：さぁちゃん">
+    </div>
+
+    <div class="card">
+      <label class="q" for="age">年代 <span class="why">チーム分けの参考にします</span></label>
+      <select id="age"></select>
+    </div>
+
+    <div class="card">
+      <span class="q">性別 <span class="why">男女別の定員があるため</span></span>
+      <div class="choices" id="gender"></div>
+    </div>
+
+    <div class="card" id="levelCard" hidden>
+      <span class="q"><span id="sportName"></span>の経験 <span class="why">チーム分けの参考にします</span></span>
+      <div class="choices" id="level"></div>
+    </div>
+
+    <div class="card">
+      <span class="q">台東区とのご関係 <span class="why">区の施設を借りるときの確認に使います</span></span>
+      <div class="choices" id="taito"></div>
+    </div>
+
+    <button type="submit" id="submit">登録する</button>
+    <div class="error" id="error" role="alert"></div>
+    <p class="note">お答えいただいた内容は、スポサーの運営（予約の受付・チーム分け・施設の利用）にだけ使います。</p>
+  </form>
+
+  <div id="done" class="center" hidden>登録しました。<br>トーク画面に戻ります。</div>
+  <div id="fatal" class="center" hidden></div>
+</main>
+
+<script>
+// ---- 設定（公開されてもよい値） ----
+const LIFF_ID = '2013230374-n69OT8hK';
+const API_URL = 'https://script.google.com/macros/s/AKfycbzyZcCBvHmVv2_kzeWFQEjqkJkBZf-QjTAAEBTNZ6px_CGoGL70X7lbfw3NJRP4saFhqQ/exec?form=profile';
+
+const $ = (id) => document.getElementById(id);
+const eventId = new URLSearchParams(location.search).get('eventId') || '';
+let askLevel = false;
+
+function fatal(msg) {
+  $('loading').hidden = true; $('form').hidden = true;
+  $('fatal').textContent = msg; $('fatal').hidden = false;
+}
+
+async function api(action, fields) {
+  // text/plain にすると、GAS のウェブアプリに事前確認（CORS）なしで送れる
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ idToken: liff.getIDToken(), action, eventId, fields }),
+  });
+  return res.json();
+}
+
+function radios(containerId, name, values, selected) {
+  const box = $(containerId);
+  box.innerHTML = '';
+  values.forEach((v, i) => {
+    const id = name + i;
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name, id, value: v, checked: v === selected });
+    const label = Object.assign(document.createElement('label'), { htmlFor: id, textContent: v });
+    box.append(input, label);
+  });
+}
+const checked = (name) => (document.querySelector('input[name="' + name + '"]:checked') || {}).value || '';
+
+async function main() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+  } catch (e) {
+    return fatal('LINEの準備ができませんでした。LINEのトーク画面から開き直してください。');
+  }
+  if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+
+  let r;
+  try { r = await api('get'); } catch (e) { r = null; }
+  if (!r || !r.ok) return fatal((r && r.message) || '読み込めませんでした。時間をおいて開き直してください。');
+  const d = r.data;
+
+  if (d.eventName) $('lead').textContent = '「' + d.eventName + '」の予約の前に、かんたんな質問にお答えください（1分ほど）。';
+  if (d.nickname) $('lead').textContent += '\n前回の答えが入っています。変わったところだけ直してください。';
+  $('nickname').value = d.nickname;
+  radios('gender', 'gender', d.choices.gender, d.gender);
+  $('age').innerHTML = '<option value="">選んでください</option>' + d.choices.age.map((v) =>
+    '<option' + (v === d.age ? ' selected' : '') + '>' + v + '</option>').join('');
+  radios('taito', 'taito', d.choices.taito, d.taito);
+  askLevel = !!d.sport;
+  if (askLevel) {
+    $('sportName').textContent = d.sport;
+    radios('level', 'level', d.choices.level, '');
+    $('levelCard').hidden = false;
+  }
+  $('loading').hidden = true;
+  $('form').hidden = false;
+}
+
+$('form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const fields = {
+    nickname: $('nickname').value.trim(),
+    gender: checked('gender'),
+    age: $('age').value,
+    taito: checked('taito'),
+    level: checked('level'),
+  };
+  const missing = !fields.nickname ? 'ニックネームを入れてください。'
+    : !fields.age ? '年代を選んでください。'
+    : !fields.gender ? '性別を選んでください。'
+    : askLevel && !fields.level ? $('sportName').textContent + 'の経験を選んでください。'
+    : !fields.taito ? '台東区とのご関係を選んでください。' : '';
+  if (missing) { $('error').textContent = missing; return; }
+
+  $('submit').disabled = true; $('error').textContent = '';
+  let r;
+  try { r = await api('save', fields); } catch (e) { r = null; }
+  if (!r || !r.ok) {
+    $('submit').disabled = false;
+    $('error').textContent = (r && r.message) || '送れませんでした。もう一度お試しください。';
+    return;
+  }
+  $('form').hidden = true; $('done').hidden = false;
+  // トークに「登録しました」を送ると、その返信で予約の確認カードが届く
+  try {
+    if (liff.isInClient()) await liff.sendMessages([{ type: 'text', text: r.doneText }]);
+  } catch (e) {
+    $('done').innerHTML = '登録しました。<br>トーク画面に戻って、もう一度「予約する」を押してください。';
+    return;
+  }
+  if (liff.isInClient()) liff.closeWindow();
+});
+
+main();
+</script>
+</body>
+</html>
