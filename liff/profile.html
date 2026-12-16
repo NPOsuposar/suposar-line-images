@@ -118,9 +118,11 @@ const checked = (name) => (document.querySelector('input[name="' + name + '"]:ch
 
 async function main() {
   try {
-    await liff.init({ liffId: LIFF_ID });
+    // LINEの外のブラウザなどで返事がないときに、待ち続けないよう10秒で打ち切る
+    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000));
+    await Promise.race([liff.init({ liffId: LIFF_ID }), timeout]);
   } catch (e) {
-    return fatal('LINEの準備ができませんでした。LINEのトーク画面から開き直してください。');
+    return fatal('LINEの準備ができませんでした。LINEのトーク画面から開き直してください。（' + (e && e.message || e) + '）');
   }
   if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
 
