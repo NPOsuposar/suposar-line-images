@@ -44,30 +44,30 @@
 
   <form id="form" hidden novalidate>
     <h1>プロフィールの登録</h1>
-    <p class="lead" id="lead">予約の前に、かんたんな質問にお答えください（1分ほど）。</p>
+    <p class="lead" id="lead">予約の前に、かんたんな質問に答えてほしいっす📝（1分くらい）</p>
 
     <div class="card">
-      <label class="q" for="nickname">ニックネーム <span class="why">当日の受付や、チーム表での呼び名に使います</span></label>
+      <label class="q" for="nickname">ニックネーム <span class="why">当日の受付や、チーム表で呼ぶ名前に使うっす</span></label>
       <input type="text" id="nickname" maxlength="20" autocomplete="nickname" placeholder="例：さぁちゃん">
     </div>
 
     <div class="card">
-      <label class="q" for="age">年代 <span class="why">チーム分けの参考にします</span></label>
+      <label class="q" for="age">年代 <span class="why">チーム分けの参考にするっす</span></label>
       <select id="age"></select>
     </div>
 
     <div class="card">
-      <span class="q">性別 <span class="why">男女別の定員があるため</span></span>
+      <span class="q">性別 <span class="why">男女別の定員があるからっす</span></span>
       <div class="choices" id="gender"></div>
     </div>
 
     <div class="card" id="levelCard" hidden>
-      <span class="q"><span id="sportName"></span>の経験 <span class="why">チーム分けの参考にします</span></span>
+      <span class="q"><span id="sportName"></span>の経験 <span class="why">チーム分けの参考にするっす</span></span>
       <div class="choices" id="level"></div>
     </div>
 
     <div class="card">
-      <span class="q">台東区とのご関係 <span class="why">区の施設を借りるときの確認に使います</span></span>
+      <span class="q">台東区とのご関係 <span class="why">区の施設を借りるときの確認に使うっす</span></span>
       <div class="choices" id="taito"></div>
     </div>
 
@@ -76,7 +76,7 @@
     <p class="note">お答えいただいた内容は、スポサーの運営（予約の受付・チーム分け・施設の利用）にだけ使います。</p>
   </form>
 
-  <div id="done" class="center" hidden>登録しました。<br>トーク画面に戻ります。</div>
+  <div id="done" class="center" hidden>登録できたっす🎉<br>トークに戻るね❗</div>
   <div id="fatal" class="center" hidden></div>
 </main>
 
@@ -122,17 +122,17 @@ async function main() {
     const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000));
     await Promise.race([liff.init({ liffId: LIFF_ID }), timeout]);
   } catch (e) {
-    return fatal('LINEの準備ができませんでした。LINEのトーク画面から開き直してください。（' + (e && e.message || e) + '）');
+    return fatal('LINEの準備ができなかったっす…トーク画面から開き直してほしいっす🙏（' + (e && e.message || e) + '）');
   }
   if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
 
   let r;
   try { r = await api('get'); } catch (e) { r = null; }
-  if (!r || !r.ok) return fatal((r && r.message) || '読み込めませんでした。時間をおいて開き直してください。');
+  if (!r || !r.ok) return fatal((r && r.message) || 'うまく読み込めなかったっす…ちょっと時間をおいて開き直してほしいっす🙏');
   const d = r.data;
 
-  if (d.eventName) $('lead').textContent = '「' + d.eventName + '」の予約の前に、かんたんな質問にお答えください（1分ほど）。';
-  if (d.nickname) $('lead').textContent += '\n前回の答えが入っています。変わったところだけ直してください。';
+  if (d.eventName) $('lead').textContent = '「' + d.eventName + '」の予約の前に、かんたんな質問に答えてほしいっす📝（1分くらい）';
+  if (d.nickname) $('lead').textContent += '\n前の答えが入ってるから、変わったところだけ直してね';
   $('nickname').value = d.nickname;
   radios('gender', 'gender', d.choices.gender, d.gender);
   $('age').innerHTML = '<option value="">選んでください</option>' + d.choices.age.map((v) =>
@@ -157,11 +157,11 @@ $('form').addEventListener('submit', async (ev) => {
     taito: checked('taito'),
     level: checked('level'),
   };
-  const missing = !fields.nickname ? 'ニックネームを入れてください。'
-    : !fields.age ? '年代を選んでください。'
-    : !fields.gender ? '性別を選んでください。'
-    : askLevel && !fields.level ? $('sportName').textContent + 'の経験を選んでください。'
-    : !fields.taito ? '台東区とのご関係を選んでください。' : '';
+  const missing = !fields.nickname ? 'ニックネームを入れてほしいっす🙏'
+    : !fields.age ? '年代を選んでほしいっす🙏'
+    : !fields.gender ? '性別を選んでほしいっす🙏'
+    : askLevel && !fields.level ? $('sportName').textContent + 'の経験を選んでほしいっす🙏'
+    : !fields.taito ? '台東区とのご関係を選んでほしいっす🙏' : '';
   if (missing) { $('error').textContent = missing; return; }
 
   $('submit').disabled = true; $('error').textContent = '';
@@ -169,7 +169,7 @@ $('form').addEventListener('submit', async (ev) => {
   try { r = await api('save', fields); } catch (e) { r = null; }
   if (!r || !r.ok) {
     $('submit').disabled = false;
-    $('error').textContent = (r && r.message) || '送れませんでした。もう一度お試しください。';
+    $('error').textContent = (r && r.message) || 'うまく送れなかったっす…もう一回試してほしいっす🙏';
     return;
   }
   $('form').hidden = true; $('done').hidden = false;
@@ -177,7 +177,7 @@ $('form').addEventListener('submit', async (ev) => {
   try {
     if (liff.isInClient()) await liff.sendMessages([{ type: 'text', text: r.doneText }]);
   } catch (e) {
-    $('done').innerHTML = '登録しました。<br>トーク画面に戻って、もう一度「予約する」を押してください。';
+    $('done').innerHTML = '登録できたっす🎉<br>トーク画面に戻って、もう一回「予約する」を押してほしいっす❗';
     return;
   }
   if (liff.isInClient()) liff.closeWindow();
