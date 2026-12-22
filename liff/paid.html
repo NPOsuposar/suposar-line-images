@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>お支払い｜スポサー</title>
+<!--
+  ネット決済（Stripe）のあとに戻ってくるページ。LIFF ではなく、ふつうのページ。
+  公開リポジトリ NPOsuposar/suposar-line-images の liff/ に置き、GitHub Pages で公開する。
+  元のファイルは非公開リポジトリ suposar-line-booking の liff/paid.html。直すときはそちらを直してコピーする。
+  このページには秘密の値を書かない（ウェブアプリのURLは公開されてもよい値）。
+
+  ?session_id=cs_...  … 払い終わった。GAS に知らせ、GAS が Stripe に確かめて支払済にする。
+  ?canceled=1         … 払わずに戻ってきた。
+  どちらも最後に LINE のトークを開く（line.me/R/oaMessage）。払い終わったときは「支払いが完了しました」を
+  入力した状態で開くので、利用者が送るとスーくんがお礼を返す。LINE の中でも、Safari などからでも同じ。
+  決済のページなので、文はキャラクターの口調にしない（2026-12-23にユーザーが判断）。
+-->
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+         color: #222; background: #f7f7f7; line-height: 1.7; }
+  main { max-width: 480px; margin: 0 auto; padding: 56px 24px; text-align: center; }
+  h1 { font-size: 21px; margin: 0 0 16px; }
+  p { font-size: 15px; margin: 0 0 24px; white-space: pre-line; color: #444; }
+  a.button { display: block; padding: 14px; border-radius: 10px; background: #06C755; color: #fff;
+             font-size: 17px; font-weight: bold; text-decoration: none; }
+  .by { margin-top: 40px; font-size: 12px; color: #999; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">お支払いを確認しています…</h1>
+  <p id="body"></p>
+  <a class="button" id="back" href="#" hidden>LINEに戻る</a>
+  <div class="by">スポサー</div>
+</main>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbzyZcCBvHmVv2_kzeWFQEjqkJkBZf-QjTAAEBTNZ6px_CGoGL70X7lbfw3NJRP4saFhqQ/exec?form=payment';
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const sessionId = params.get('session_id') || '';
+
+function show(title, body, chatUrl) {
+  $('title').textContent = title;
+  $('body').textContent = body;
+  if (chatUrl) { $('back').href = chatUrl; $('back').hidden = false; }
+}
+
+async function api(body) {
+  // text/plain にすると、GAS のウェブアプリに事前確認（CORS）なしで送れる
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+  });
+  return res.json();
+}
+
+async function main() {
+  if (!sessionId) {
+    let r = null;
+    try { r = await api({ action: 'chatUrl' }); } catch (e) { r = null; }
+    return show('お支払いは完了していません',
+      'ご予約はそのまま残っています。\nLINEの「予約確認」から、もう一度お支払いいただけます。当日会場でのお支払いも可能です。',
+      r && r.chatUrl);
+  }
+  let r = null;
+  try { r = await api({ action: 'paid', sessionId }); } catch (e) { r = null; }
+  if (!r || !r.ok) {
+    return show('お支払いを確認できませんでした',
+      (r && r.message) || '通信がうまくいきませんでした。お手数ですが、LINEで運営までお知らせください。',
+      r && r.chatUrl);
+  }
+  show('お支払いが完了しました',
+    'ありがとうございました。LINEに戻ります。\n「支払いが完了しました」と入力された状態で開きますので、そのまま送信してください。\n\n開かないときは、下のボタンを押してください。',
+    r.chatUrl);
+  if (r.chatUrl) setTimeout(() => { location.href = r.chatUrl; }, 1200);
+}
+main();
+</script>
+</body>
+</html>

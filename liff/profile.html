@@ -35,7 +35,6 @@
   .error { color: var(--error); font-size: 14px; min-height: 1.5em; margin-top: 8px; }
   .note { color: var(--sub); font-size: 12px; margin-top: 16px; }
   .center { text-align: center; padding: 48px 0; color: var(--sub); }
-  #paid h1 { color: var(--text); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -78,13 +77,6 @@
   </form>
 
   <div id="done" class="center" hidden>登録できたっす🎉<br>トークに戻るね❗</div>
-
-  <!-- Stripe で払い終わって戻ってきたとき（?paid=1&session_id=...）。払わずに戻ったときは ?paid=0 -->
-  <div id="paid" class="center" hidden>
-    <h1 id="paidTitle">お支払いを確かめてるっす…</h1>
-    <p id="paidBody" class="lead"></p>
-    <button type="button" id="back" hidden>LINEのトークに戻る</button>
-  </div>
   <div id="fatal" class="center" hidden></div>
 </main>
 
@@ -94,10 +86,7 @@ const LIFF_ID = '2013230374-n69OT8hK';
 const API_URL = 'https://script.google.com/macros/s/AKfycbzyZcCBvHmVv2_kzeWFQEjqkJkBZf-QjTAAEBTNZ6px_CGoGL70X7lbfw3NJRP4saFhqQ/exec?form=profile';
 
 const $ = (id) => document.getElementById(id);
-const params = new URLSearchParams(location.search);
-const eventId = params.get('eventId') || '';
-const paid = params.get('paid');            // Stripe から戻ったとき '1'（払った）か '0'（やめた）
-const sessionId = params.get('session_id') || '';
+const eventId = new URLSearchParams(location.search).get('eventId') || '';
 let askLevel = false;
 
 function fatal(msg) {
@@ -136,7 +125,6 @@ async function main() {
     return fatal('LINEの準備ができなかったっす…トーク画面から開き直してほしいっす🙏（' + (e && e.message || e) + '）');
   }
   if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
-  if (paid !== null) return afterPayment();
 
   let r;
   try { r = await api('get'); } catch (e) { r = null; }
@@ -194,56 +182,6 @@ $('form').addEventListener('submit', async (ev) => {
   }
   if (liff.isInClient()) liff.closeWindow();
 });
-
-// ---- Stripe から戻ってきたとき ----
-// LINE の中なら画面を閉じてトークに戻る。LINE の外（PayPay のアプリから Safari に戻ったときなど）なら、
-// LINE アプリでトークを開くリンク（chatUrl）に移る。
-let chatUrl = '';
-function showPaid(title, body, canGoBack) {
-  $('loading').hidden = true;
-  document.title = 'お支払い｜スポサー';
-  $('paidTitle').textContent = title;
-  $('paidBody').textContent = body;
-  $('back').hidden = !(canGoBack && (liff.isInClient() || chatUrl));
-  $('paid').hidden = false;
-}
-$('back').addEventListener('click', () => {
-  if (liff.isInClient()) liff.closeWindow();
-  else if (chatUrl) location.href = chatUrl;
-});
-
-async function afterPayment() {
-  if (paid !== '1' || !sessionId) {
-    if (!liff.isInClient()) {
-      try { const c = await api('chatUrl'); chatUrl = (c && c.chatUrl) || ''; } catch (e) { /* リンクなしで案内だけ出す */ }
-    }
-    return showPaid('お支払いはまだ終わってないっす👀',
-      '予約はそのまま残ってるから安心してね。\nLINEの「予約確認」から、もう一回払えるっす。当日会場で払ってもOKっすよ👍', true);
-  }
-  showPaid('お支払いを確かめてるっす…', '', false);
-  let r;
-  try { r = await api('paid', { sessionId }); } catch (e) { r = null; }
-  chatUrl = (r && r.chatUrl) || '';
-  if (!r || !r.ok) {
-    return showPaid('お支払いを確かめられなかったっす…🙏',
-      (r && r.message) || 'お手数だけど、LINEで運営に知らせてほしいっす📩', true);
-  }
-  // トークに「お支払いが終わりました」を送ると、その返信でスーくんがお礼を言う
-  try {
-    if (liff.isInClient()) {
-      await liff.sendMessages([{ type: 'text', text: r.doneText }]);
-      liff.closeWindow();
-      return;
-    }
-  } catch (e) { /* 送れなくても、支払いは記録できている */ }
-  if (!liff.isInClient() && chatUrl) {
-    // LINE の外：LINE アプリのトークを「お支払いが終わりました」が入力された状態で開く。送るとスーくんがお礼を言う
-    showPaid('お支払い完了っす🎉', 'ありがとうっすー✨\nLINEに戻るっす…\n開かないときは、下のボタンを押して、トークで「送信」してね❗', true);
-    location.href = chatUrl;
-    return;
-  }
-  showPaid('お支払い完了っす🎉', 'ありがとうっすー✨\nLINEのトーク画面に戻ってね❗\n当日、会えるの楽しみにしてるっすー❗', true);
-}
 
 main();
 </script>
