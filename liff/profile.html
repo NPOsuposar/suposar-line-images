@@ -83,7 +83,7 @@
   <div id="paid" class="center" hidden>
     <h1 id="paidTitle">お支払いを確かめてるっす…</h1>
     <p id="paidBody" class="lead"></p>
-    <button type="button" id="back" hidden>トークに戻る</button>
+    <button type="button" id="back" hidden>LINEのトークに戻る</button>
   </div>
   <div id="fatal" class="center" hidden></div>
 </main>
@@ -196,24 +196,34 @@ $('form').addEventListener('submit', async (ev) => {
 });
 
 // ---- Stripe から戻ってきたとき ----
+// LINE の中なら画面を閉じてトークに戻る。LINE の外（PayPay のアプリから Safari に戻ったときなど）なら、
+// LINE アプリでトークを開くリンク（chatUrl）に移る。
+let chatUrl = '';
 function showPaid(title, body, canGoBack) {
   $('loading').hidden = true;
   document.title = 'お支払い｜スポサー';
   $('paidTitle').textContent = title;
   $('paidBody').textContent = body;
-  $('back').hidden = !(canGoBack && liff.isInClient());
+  $('back').hidden = !(canGoBack && (liff.isInClient() || chatUrl));
   $('paid').hidden = false;
 }
-$('back').addEventListener('click', () => liff.closeWindow());
+$('back').addEventListener('click', () => {
+  if (liff.isInClient()) liff.closeWindow();
+  else if (chatUrl) location.href = chatUrl;
+});
 
 async function afterPayment() {
   if (paid !== '1' || !sessionId) {
+    if (!liff.isInClient()) {
+      try { const c = await api('chatUrl'); chatUrl = (c && c.chatUrl) || ''; } catch (e) { /* リンクなしで案内だけ出す */ }
+    }
     return showPaid('お支払いはまだ終わってないっす👀',
       '予約はそのまま残ってるから安心してね。\nLINEの「予約確認」から、もう一回払えるっす。当日会場で払ってもOKっすよ👍', true);
   }
   showPaid('お支払いを確かめてるっす…', '', false);
   let r;
   try { r = await api('paid', { sessionId }); } catch (e) { r = null; }
+  chatUrl = (r && r.chatUrl) || '';
   if (!r || !r.ok) {
     return showPaid('お支払いを確かめられなかったっす…🙏',
       (r && r.message) || 'お手数だけど、LINEで運営に知らせてほしいっす📩', true);
@@ -226,6 +236,12 @@ async function afterPayment() {
       return;
     }
   } catch (e) { /* 送れなくても、支払いは記録できている */ }
+  if (!liff.isInClient() && chatUrl) {
+    // LINE の外：LINE アプリのトークを「お支払いが終わりました」が入力された状態で開く。送るとスーくんがお礼を言う
+    showPaid('お支払い完了っす🎉', 'ありがとうっすー✨\nLINEに戻るっす…\n開かないときは、下のボタンを押して、トークで「送信」してね❗', true);
+    location.href = chatUrl;
+    return;
+  }
   showPaid('お支払い完了っす🎉', 'ありがとうっすー✨\nLINEのトーク画面に戻ってね❗\n当日、会えるの楽しみにしてるっすー❗', true);
 }
 
