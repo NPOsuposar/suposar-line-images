@@ -15,6 +15,7 @@
   どちらも最後に LINE のトークを開く（line.me/R/oaMessage）。払い終わったときは、GAS がお礼を
   プッシュメッセージで送るので、トークに戻るとお礼が届いている。LINE の中でも、Safari などからでも同じ。
   決済のページなので、文はキャラクターの口調にしない（2026-12-23にユーザーが判断）。
+  文は、GAS が設定シートの「【表示】決済のあとのページ：…」から返す（返ってこなかったときは、ここに書いた文のまま）。
 -->
 <style>
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -41,7 +42,19 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const sessionId = params.get('session_id') || '';
 
+// 文の初期値（GAS から設定シートの文が返ってきたら、それに置きかえる）
+let T = {
+  paypage_done_title: 'お支払いが完了しました',
+  paypage_done_body: 'ありがとうございました。LINEに戻ります。\n開かないときは、下のボタンを押してください。',
+  paypage_canceled_title: 'お支払いは完了していません',
+  paypage_canceled_body: 'LINEの「予約確認」から、もう一度お支払いいただけます。\n「お支払い待ち」の予約は、30分以内にお支払いがないと取り消しになります。',
+  paypage_error_title: 'お支払いを確認できませんでした',
+  paypage_error_body: 'お手数ですが、LINEで運営までお知らせください。',
+  paypage_back: 'LINEに戻る',
+};
+
 function show(title, body, chatUrl) {
+  $('back').textContent = T.paypage_back;
   $('title').textContent = title;
   $('body').textContent = body;
   if (chatUrl) { $('back').href = chatUrl; $('back').hidden = false; }
@@ -61,20 +74,16 @@ async function main() {
   if (!sessionId) {
     let r = null;
     try { r = await api({ action: 'chatUrl' }); } catch (e) { r = null; }
-    return show('お支払いは完了していません',
-      'ご予約はそのまま残っています。\nLINEの「予約確認」から、もう一度お支払いいただけます。当日会場でのお支払いも可能です。',
-      r && r.chatUrl);
+    if (r && r.texts) Object.assign(T, r.texts);
+    return show(T.paypage_canceled_title, T.paypage_canceled_body, r && r.chatUrl);
   }
   let r = null;
   try { r = await api({ action: 'paid', sessionId }); } catch (e) { r = null; }
+  if (r && r.texts) Object.assign(T, r.texts);
   if (!r || !r.ok) {
-    return show('お支払いを確認できませんでした',
-      (r && r.message) || '通信がうまくいきませんでした。お手数ですが、LINEで運営までお知らせください。',
-      r && r.chatUrl);
+    return show(T.paypage_error_title, (r && r.message) || T.paypage_error_body, r && r.chatUrl);
   }
-  show('お支払いが完了しました',
-    'ありがとうございました。LINEに戻ります。\n開かないときは、下のボタンを押してください。',
-    r.chatUrl);
+  show(T.paypage_done_title, T.paypage_done_body, r.chatUrl);
   if (r.chatUrl) setTimeout(() => { location.href = r.chatUrl; }, 1200);
 }
 main();

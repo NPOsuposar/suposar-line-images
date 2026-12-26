@@ -10,6 +10,8 @@
   元のファイルは非公開リポジトリ suposar-line-booking の liff/profile.html。直すときはそちらを直してコピーする。
   このページには秘密の値を書かない（LIFF ID とウェブアプリのURLは公開されてもよい値）。
   誰の答えかは、LIFF の IDトークンを GAS 側で LINE に確かめて決める。
+  画面の文は、GAS が設定シートの「【表示】フォーム：…」から返す（data-t の付いた所を置きかえる。
+  返ってこなかったときは、ここに書いた文のまま）。
 -->
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js" charset="utf-8"></script>
 <style>
@@ -34,7 +36,7 @@
   button:disabled { opacity: .5; }
   .error { color: var(--error); font-size: 14px; min-height: 1.5em; margin-top: 8px; }
   .note { color: var(--sub); font-size: 12px; margin-top: 16px; }
-  .center { text-align: center; padding: 48px 0; color: var(--sub); }
+  .center { text-align: center; padding: 48px 0; color: var(--sub); white-space: pre-line; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -43,40 +45,41 @@
   <div id="loading" class="center">読み込み中…</div>
 
   <form id="form" hidden novalidate>
-    <h1>プロフィールの登録</h1>
+    <h1 data-t="pf_title">プロフィールの登録</h1>
     <p class="lead" id="lead">予約の前に、かんたんな質問に答えてほしいっす📝（1分くらい）</p>
 
     <div class="card">
-      <label class="q" for="nickname">ニックネーム <span class="why">当日の受付や、チーム表で呼ぶ名前に使うっす</span></label>
+      <label class="q" for="nickname"><span data-t="pf_q_nickname">ニックネーム</span> <span class="why" data-t="pf_why_nickname">当日の受付や、チーム表で呼ぶ名前に使うっす</span></label>
       <input type="text" id="nickname" maxlength="20" autocomplete="nickname" placeholder="例：さぁちゃん">
     </div>
 
     <div class="card">
-      <label class="q" for="age">年代 <span class="why">チーム分けの参考にするっす</span></label>
+      <label class="q" for="age"><span data-t="pf_q_age">年代</span> <span class="why" data-t="pf_why_age">チーム分けの参考にするっす</span></label>
       <select id="age"></select>
     </div>
 
     <div class="card">
-      <span class="q">性別 <span class="why">男女別の定員があるからっす</span></span>
+      <span class="q"><span data-t="pf_q_gender">性別</span> <span class="why" data-t="pf_why_gender">男女別の定員があるからっす</span></span>
       <div class="choices" id="gender"></div>
     </div>
 
     <div class="card" id="levelCard" hidden>
-      <span class="q"><span id="sportName"></span>の経験 <span class="why">チーム分けの参考にするっす</span></span>
+      <span class="q"><span id="levelQ"></span> <span class="why" data-t="pf_why_level">チーム分けの参考にするっす</span></span>
       <div class="choices" id="level"></div>
     </div>
 
     <div class="card">
-      <span class="q">台東区とのご関係 <span class="why">区の施設を借りるときの確認に使うっす</span></span>
+      <span class="q"><span data-t="pf_q_taito">台東区とのご関係</span> <span class="why" data-t="pf_why_taito">区の施設を借りるときの確認に使うっす</span></span>
       <div class="choices" id="taito"></div>
     </div>
 
-    <button type="submit" id="submit">登録する</button>
+    <button type="submit" id="submit" data-t="pf_submit">登録する</button>
     <div class="error" id="error" role="alert"></div>
-    <p class="note">お答えいただいた内容は、スポサーの運営（予約の受付・チーム分け・施設の利用）にだけ使います。</p>
+    <p class="note" data-t="pf_privacy">お答えいただいた内容は、スポサーの運営（予約の受付・チーム分け・施設の利用）にだけ使います。</p>
   </form>
 
-  <div id="done" class="center" hidden>登録できたっす🎉<br>トークに戻るね❗</div>
+  <div id="done" class="center" hidden data-t="pf_done">登録できたっす🎉
+トークに戻るね❗</div>
   <div id="fatal" class="center" hidden></div>
 </main>
 
@@ -88,6 +91,31 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbzyZcCBvHmVv2_kzeWFQEjq
 const $ = (id) => document.getElementById(id);
 const eventId = new URLSearchParams(location.search).get('eventId') || '';
 let askLevel = false;
+let sport = '';
+
+// 文の初期値（GAS から設定シートの文が返ってきたら、それに置きかえる）
+let T = {
+  pf_lead: '予約の前に、かんたんな質問に答えてほしいっす📝（1分くらい）',
+  pf_lead_event: '「{イベント名}」の予約の前に、かんたんな質問に答えてほしいっす📝（1分くらい）',
+  pf_lead_again: '前の答えが入ってるから、変わったところだけ直してね',
+  pf_nickname_example: '例：さぁちゃん',
+  pf_choose: '選んでください',
+  pf_q_level: '{種目}の経験',
+  pf_done_manual: '登録できたっす🎉\nトーク画面に戻って、もう一回「予約する」を押してほしいっす❗',
+  pf_send_failed: 'うまく送れなかったっす…もう一回試してほしいっす🙏',
+  form_nickname: 'ニックネームを入れてほしいっす🙏',
+  form_age: '年代を選んでほしいっす🙏',
+  form_gender: '性別を選んでほしいっす🙏',
+  form_level: '{種目}の経験を選んでほしいっす🙏',
+  form_taito: '台東区とのご関係を選んでほしいっす🙏',
+};
+const fill = (text, vars) => Object.keys(vars || {}).reduce((t, k) => t.split('{' + k + '}').join(vars[k]), String(text));
+function applyTexts(texts) {
+  T = Object.assign(T, texts || {});
+  document.querySelectorAll('[data-t]').forEach((el) => { if (T[el.dataset.t]) el.textContent = T[el.dataset.t]; });
+  $('nickname').placeholder = T.pf_nickname_example;
+  if (T.pf_title) document.title = T.pf_title + '｜スポサー';
+}
 
 function fatal(msg) {
   $('loading').hidden = true; $('form').hidden = true;
@@ -130,17 +158,21 @@ async function main() {
   try { r = await api('get'); } catch (e) { r = null; }
   if (!r || !r.ok) return fatal((r && r.message) || 'うまく読み込めなかったっす…ちょっと時間をおいて開き直してほしいっす🙏');
   const d = r.data;
+  applyTexts(d.texts);
 
-  if (d.eventName) $('lead').textContent = '「' + d.eventName + '」の予約の前に、かんたんな質問に答えてほしいっす📝（1分くらい）';
-  if (d.nickname) $('lead').textContent += '\n前の答えが入ってるから、変わったところだけ直してね';
+  $('lead').textContent = d.eventName ? fill(T.pf_lead_event, { 'イベント名': d.eventName }) : T.pf_lead;
+  if (d.nickname) $('lead').textContent += '\n' + T.pf_lead_again;
   $('nickname').value = d.nickname;
   radios('gender', 'gender', d.choices.gender, d.gender);
-  $('age').innerHTML = '<option value="">選んでください</option>' + d.choices.age.map((v) =>
-    '<option' + (v === d.age ? ' selected' : '') + '>' + v + '</option>').join('');
+  $('age').innerHTML = '';
+  ['', ...d.choices.age].forEach((v) => {
+    $('age').append(Object.assign(document.createElement('option'), { value: v, textContent: v || T.pf_choose, selected: !!v && v === d.age }));
+  });
   radios('taito', 'taito', d.choices.taito, d.taito);
   askLevel = !!d.sport;
   if (askLevel) {
-    $('sportName').textContent = d.sport;
+    sport = d.sport;
+    $('levelQ').textContent = fill(T.pf_q_level, { '種目': sport });
     radios('level', 'level', d.choices.level, '');
     $('levelCard').hidden = false;
   }
@@ -157,11 +189,11 @@ $('form').addEventListener('submit', async (ev) => {
     taito: checked('taito'),
     level: checked('level'),
   };
-  const missing = !fields.nickname ? 'ニックネームを入れてほしいっす🙏'
-    : !fields.age ? '年代を選んでほしいっす🙏'
-    : !fields.gender ? '性別を選んでほしいっす🙏'
-    : askLevel && !fields.level ? $('sportName').textContent + 'の経験を選んでほしいっす🙏'
-    : !fields.taito ? '台東区とのご関係を選んでほしいっす🙏' : '';
+  const missing = !fields.nickname ? T.form_nickname
+    : !fields.age ? T.form_age
+    : !fields.gender ? T.form_gender
+    : askLevel && !fields.level ? fill(T.form_level, { '種目': sport })
+    : !fields.taito ? T.form_taito : '';
   if (missing) { $('error').textContent = missing; return; }
 
   $('submit').disabled = true; $('error').textContent = '';
@@ -169,7 +201,7 @@ $('form').addEventListener('submit', async (ev) => {
   try { r = await api('save', fields); } catch (e) { r = null; }
   if (!r || !r.ok) {
     $('submit').disabled = false;
-    $('error').textContent = (r && r.message) || 'うまく送れなかったっす…もう一回試してほしいっす🙏';
+    $('error').textContent = (r && r.message) || T.pf_send_failed;
     return;
   }
   $('form').hidden = true; $('done').hidden = false;
@@ -177,7 +209,7 @@ $('form').addEventListener('submit', async (ev) => {
   try {
     if (liff.isInClient()) await liff.sendMessages([{ type: 'text', text: r.doneText }]);
   } catch (e) {
-    $('done').innerHTML = '登録できたっす🎉<br>トーク画面に戻って、もう一回「予約する」を押してほしいっす❗';
+    $('done').textContent = T.pf_done_manual;
     return;
   }
   if (liff.isInClient()) liff.closeWindow();
